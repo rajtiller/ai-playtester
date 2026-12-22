@@ -1,0 +1,28 @@
+{
+  "name": "ai-playtester",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Comment-only AI playtester for web games: plays the game on every pull request and reports obvious mistakes.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --external:playwright-core --outfile=dist/index.cjs --legal-comments=none",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "local": "node dist/index.cjs local"
+  },
+  "dependencies": { "playwright-core": "1.63.0" },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@types/node": "^26.6.12",
+    "@types/picomatch": "^4.0.3",
+    "esbuild": "^0.28.2",
+    "picomatch": "^4.0.7",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  }
+}

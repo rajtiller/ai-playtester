@@ -1,0 +1,30 @@
+# Built-in defaults. A game's .ai-playtester.yml overrides any of these.
+
+# AI
+model: claude-haiku-5-5
+effort: medium              # low | medium | high | xhigh | max
+max_cost_usd: 0.50          # hard cap for one run; stops early and reports what it found
+max_steps: 150              # AI turns in one run, across all flows
+max_minutes: 15             # wall-clock limit for playing
+parallel_flows: 3           # flows played at the same time
+double_check: true          # a second look at each AI finding before it is reported
+
+# Reporting
+confidence_threshold: 75    # hide findings below this (0-100)
+min_severity: low           # critical | high | medium | low
+extra_instructions: ""
+
+# When to run
+play_drafts: false
+ignore_paths:               # a PR that only touches these is not played
+  - "**/*.md"
+  - "LICENSE*"
+  - ".gitignore"
+  - ".ai-reviewer.yml"
+
+viewports:
+  phone: { width: 390, height: 844, touch: true }
+  desktop: { width: 1280, height: 800, touch: false }
+
+# Console messages and failed requests matching these regexes are not problems.
+ignore_errors: []

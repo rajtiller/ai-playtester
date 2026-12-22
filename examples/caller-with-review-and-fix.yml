@@ -1,0 +1,54 @@
+# Review and playtest every PR side by side, then have Claude fix both lists of
+# findings in one commit. Replaces .github/workflows/ai-review.yml (delete
+# ai-playtest.yml too, or the game is played twice).
+#
+# Why one workflow: fix.yml allows one run per PR and cancels the older one, so
+# two separate fix jobs would cancel each other.
+name: AI Review and Playtest
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  review:
+    uses: rajtiller/ai-code-reviewer/.github/workflows/review.yml@v1
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  playtest:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: rajtiller/ai-playtester/.github/workflows/playtest.yml@v1
+    with:
+      fix-min-severity: high
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
+  fix:
+    needs: [review, playtest]
+    # Runs if either found something, even when the other one failed.
+    if: >-
+      !cancelled() && (
+        (needs.review.outputs.fix-count || '0') != '0' ||
+        (needs.playtest.outputs.fix-count || '0') != '0'
+      )
+    uses: rajtiller/ai-code-reviewer/.github/workflows/fix.yml@v1
+    with:
+      findings: |
+        ## From the code review
+
+        ${{ needs.review.outputs.fix-findings || 'None.' }}
+
+        ## From playing the game
+
+        ${{ needs.playtest.outputs.fix-findings || 'None.' }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

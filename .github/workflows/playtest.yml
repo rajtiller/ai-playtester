@@ -1,0 +1,97 @@
+# Reusable workflow: other repositories call this to have their game played on
+# every pull request. See examples/caller.yml.
+#
+# It runs the PR's code, so:
+# - call it from `pull_request` only (it refuses pull_request_target);
+# - PRs from forks are skipped;
+# - the token can read code and write comments, nothing else;
+# - the game runs in a container that can't see the API key or the token.
+name: AI Playtest (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      config-path:
+        type: string
+        default: ".ai-playtester.yml"
+      model:
+        description: "Empty = use the config file (default claude-haiku-5-5)."
+        type: string
+        default: ""
+      max-cost-usd:
+        description: "Empty = use the config file (default 0.50)."
+        type: string
+        default: ""
+      max-steps:
+        description: "Empty = use the config file (default 150)."
+        type: string
+        default: ""
+      fix-min-severity:
+        description: "Lowest severity passed on in fix-findings."
+        type: string
+        default: "high"
+      fail-on-error:
+        type: boolean
+        default: false
+      runs-on:
+        type: string
+        default: "ubuntu-latest"
+      timeout-minutes:
+        type: number
+        default: 40
+    secrets:
+      ANTHROPIC_API_KEY:
+        required: true
+    outputs:
+      findings-count:
+        value: ${{ jobs.playtest.outputs.findings-count }}
+      highest-severity:
+        value: ${{ jobs.playtest.outputs.highest-severity }}
+      fix-count:
+        value: ${{ jobs.playtest.outputs.fix-count }}
+      fix-findings:
+        value: ${{ jobs.playtest.outputs.fix-findings }}
+      report-url:
+        value: ${{ jobs.playtest.outputs.report-url }}
+
+jobs:
+  playtest:
+    name: AI playtest
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: ai-playtest-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    outputs:
+      findings-count: ${{ steps.playtest.outputs.findings-count }}
+      highest-severity: ${{ steps.playtest.outputs.highest-severity }}
+      fix-count: ${{ steps.playtest.outputs.fix-count }}
+      fix-findings: ${{ steps.playtest.outputs.fix-findings }}
+      report-url: ${{ steps.playtest.outputs.report-url }}
+    steps:
+      - name: Check out the PR's code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: game
+          persist-credentials: false
+      - name: Playtest
+        id: playtest
+        # Keep this tag in step with the tag callers use for this workflow.
+        uses: rajtiller/ai-playtester@v1
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          token: ${{ github.token }}
+          game-path: game
+          config-path: ${{ inputs.config-path }}
+          model: ${{ inputs.model }}
+          max-cost-usd: ${{ inputs.max-cost-usd }}
+          max-steps: ${{ inputs.max-steps }}
+          fix-min-severity: ${{ inputs.fix-min-severity }}
+          fail-on-error: ${{ inputs.fail-on-error }}

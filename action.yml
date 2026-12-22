@@ -1,0 +1,100 @@
+name: "AI Playtester"
+description: "Plays a web game on every pull request and reports obvious mistakes as one comment. Never approves, blocks or merges."
+author: "ai-playtester"
+branding:
+  icon: "play"
+  color: "purple"
+
+inputs:
+  anthropic-api-key:
+    description: "Anthropic API key. Pass it from a secret. The game never sees it."
+    required: true
+  token:
+    description: "Token used to read the PR and post the comment. Needs contents: read and pull-requests: write."
+    default: ${{ github.token }}
+  game-path:
+    description: "Folder with the PR's code, already checked out with persist-credentials: false."
+    default: "game"
+  config-path:
+    description: "The game's playtest config. Read from the PR's BASE commit when it exists there."
+    default: ".ai-playtester.yml"
+  model:
+    description: "Overrides `model` from the config file."
+    default: ""
+  max-cost-usd:
+    description: "Overrides `max_cost_usd` from the config file."
+    default: ""
+  max-steps:
+    description: "Overrides `max_steps` from the config file."
+    default: ""
+  pr-number:
+    description: "Defaults to the number in the triggering event."
+    default: ""
+  fix-min-severity:
+    description: "Lowest severity included in fix-findings: critical | high | medium | low."
+    default: "high"
+  fail-on-error:
+    description: "If 'true', the step fails when the playtester itself errors. Findings never fail it."
+    default: "false"
+
+outputs:
+  findings-count:
+    value: ${{ steps.play.outputs.findings-count }}
+  highest-severity:
+    value: ${{ steps.play.outputs.highest-severity }}
+  fix-count:
+    description: "Number of findings at or above fix-min-severity."
+    value: ${{ steps.play.outputs.fix-count }}
+  fix-findings:
+    description: "Those findings as Markdown, for ai-code-reviewer's fix.yml."
+    value: ${{ steps.play.outputs.fix-findings }}
+  report-url:
+    description: "Link to the HTML report artifact."
+    value: ${{ steps.upload.outputs.artifact-url }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+    - name: Install the browser
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+    - name: Play
+      id: play
+      shell: bash
+      run: node "$PLAYTESTER_ACTION_PATH/dist/index.cjs" play
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        PLAYTESTER_TOKEN: ${{ inputs.token }}
+        PLAYTESTER_GAME_DIR: ${{ inputs.game-path }}
+        PLAYTESTER_CONFIG_PATH: ${{ inputs.config-path }}
+        PLAYTESTER_MODEL: ${{ inputs.model }}
+        PLAYTESTER_MAX_COST_USD: ${{ inputs.max-cost-usd }}
+        PLAYTESTER_MAX_STEPS: ${{ inputs.max-steps }}
+        PLAYTESTER_PR_NUMBER: ${{ inputs.pr-number }}
+        PLAYTESTER_FIX_MIN_SEVERITY: ${{ inputs.fix-min-severity }}
+        PLAYTESTER_ACTION_PATH: ${{ github.action_path }}
+    - name: Upload the report
+      id: upload
+      if: ${{ !cancelled() && steps.play.outputs.report != '' }}
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with:
+        path: ${{ steps.play.outputs.report }}
+        archive: false
+        retention-days: 30
+    - name: Comment
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: node "$PLAYTESTER_ACTION_PATH/dist/index.cjs" comment
+      env:
+        PLAYTESTER_TOKEN: ${{ inputs.token }}
+        PLAYTESTER_PR_NUMBER: ${{ inputs.pr-number }}
+        PLAYTESTER_REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+        PLAYTESTER_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
+        PLAYTESTER_ACTION_PATH: ${{ github.action_path }}
