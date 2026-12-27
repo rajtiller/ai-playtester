@@ -95,7 +95,7 @@ export const TOOLS: Anthropic.Tool[] = [
       type: "object",
       required: ["not_covered", "summary"],
       properties: {
-        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Only things the goal asks for. A part you tried and found broken counts as played. Empty if all of it was played." },
+        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Never list things the goal does not mention. A part you tried and found broken counts as played. Empty if all of it was played." },
         summary: { type: "string", description: "One or two sentences: what was played and how it went." },
       },
     },

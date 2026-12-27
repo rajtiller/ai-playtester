@@ -68424,7 +68424,7 @@ var TOOLS = [
       type: "object",
       required: ["not_covered", "summary"],
       properties: {
-        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Only things the goal asks for. A part you tried and found broken counts as played. Empty if all of it was played." },
+        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Never list things the goal does not mention. A part you tried and found broken counts as played. Empty if all of it was played." },
         summary: { type: "string", description: "One or two sentences: what was played and how it went." }
       }
     }
@@ -69039,7 +69039,10 @@ function applyVerdicts(all, verdicts) {
       const twin = all.find((o) => o.id === v.duplicate_of && o.id !== f.id);
       const mutual = twin && twin.source === "ai" && by.get(twin.id)?.duplicate_of === f.id && f.id < twin.id;
       if (twin && stays(twin) && !mutual) dismissed.push({ finding: f, reason: `Same problem as "${twin.title}".` });
-      else kept.push({ ...f, severity: v.severity, confidence: Math.max(0, Math.min(100, Math.round(v.confidence))) });
+      else {
+        const judged = Math.max(0, Math.min(100, v.confidence));
+        kept.push({ ...f, severity: v.severity, confidence: Math.round((f.confidence + judged) / 2) });
+      }
     }
   }
   return { kept, dismissed };
@@ -69515,7 +69518,7 @@ async function play() {
   const ignored = (0, import_picomatch.default)(cfg.ignore_paths, { dot: true });
   if (changed.length && changed.every((f) => ignored(f))) return { kind: "skipped", why: "Every changed file matches ignore_paths." };
   if (!apiKey && cfg.flows.length) return notice("Playtest not run", "ANTHROPIC_API_KEY is empty. Add it as a repository secret.");
-  const change = `This pull request is titled "${pr.title.slice(0, 200)}" and changes: ${changed.slice(0, 40).join(", ")}. Pay extra attention to whatever it is likely to affect.`;
+  const change = `This pull request is titled "${pr.title.slice(0, 200)}" and changes: ${changed.slice(0, 40).join(", ")}. Pay extra attention to whatever it is likely to affect in the game. Configuration, workflows and other files players never see are not yours to test or mention.`;
   const result = await playtest({ cfg, gameDir: env.PLAYTESTER_GAME_DIR || "game", docker: true, create: cfg.flows.length ? makeCreate(apiKey) : null, change });
   if (fromHead) result.notes.push(`There is no ${configPath} on the base branch yet, so this PR's own copy was used.`);
   (0, import_node_fs4.writeFileSync)(reportFile(), reportHtml(result, `AI playtest of PR #${n} at ${headSha.slice(0, 7)}`));

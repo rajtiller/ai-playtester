@@ -112,7 +112,7 @@ async function play(): Promise<Outcome> {
   if (changed.length && changed.every((f) => ignored(f))) return { kind: "skipped", why: "Every changed file matches ignore_paths." };
   if (!apiKey && cfg.flows.length) return notice("Playtest not run", "ANTHROPIC_API_KEY is empty. Add it as a repository secret.");
 
-  const change = `This pull request is titled "${pr.title.slice(0, 200)}" and changes: ${changed.slice(0, 40).join(", ")}. Pay extra attention to whatever it is likely to affect.`;
+  const change = `This pull request is titled "${pr.title.slice(0, 200)}" and changes: ${changed.slice(0, 40).join(", ")}. Pay extra attention to whatever it is likely to affect in the game. Configuration, workflows and other files players never see are not yours to test or mention.`;
   const result = await playtest({ cfg, gameDir: env.PLAYTESTER_GAME_DIR || "game", docker: true, create: cfg.flows.length ? makeCreate(apiKey) : null, change });
   if (fromHead) result.notes.push(`There is no ${configPath} on the base branch yet, so this PR's own copy was used.`);
   writeFileSync(reportFile(), reportHtml(result, `AI playtest of PR #${n} at ${headSha.slice(0, 7)}`));

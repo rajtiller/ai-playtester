@@ -104,7 +104,7 @@ describe("findings", () => {
   const fs = (n: number, o: Partial<NewFinding> = {}): Finding[] => Array.from({ length: n }, (_, i) => ({ ...nf(o), id: i + 1 }));
   it("applies the second look", () => {
     const r = applyVerdicts(fs(3), [v(1), v(2, { keep: false }), v(3, { duplicate_of: 1 })]);
-    expect(r.kept.map((f) => [f.id, f.severity, f.confidence])).toEqual([[1, "low", 80]]);
+    expect(r.kept.map((f) => [f.id, f.severity, f.confidence])).toEqual([[1, "low", 85]]);
     expect(r.dismissed.map((d) => d.finding.id)).toEqual([2, 3]);
   });
   it("keeps measured findings, unjudged ones, and one of two that name each other", () => {

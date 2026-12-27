@@ -62,7 +62,11 @@ export function applyVerdicts(all: Finding[], verdicts: Verdict[]): { kept: Find
       // Two reports naming each other must not both disappear.
       const mutual = twin && twin.source === "ai" && by.get(twin.id)?.duplicate_of === f.id && f.id < twin.id;
       if (twin && stays(twin) && !mutual) dismissed.push({ finding: f, reason: `Same problem as "${twin.title}".` });
-      else kept.push({ ...f, severity: v.severity, confidence: Math.max(0, Math.min(100, Math.round(v.confidence))) });
+      else {
+        // The player saw it happen, the judge sees one picture: neither view alone should bury a report that was kept.
+        const judged = Math.max(0, Math.min(100, v.confidence));
+        kept.push({ ...f, severity: v.severity, confidence: Math.round((f.confidence + judged) / 2) });
+      }
     }
   }
   return { kept, dismissed };
