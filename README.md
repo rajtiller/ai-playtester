@@ -90,7 +90,7 @@ All optional; defaults are in [config/default-config.yml](config/default-config.
 | `max_minutes` | `15` | |
 | `parallel_flows` | `3` | |
 | `double_check` | `true` | The second look |
-| `confidence_threshold`, `min_severity` | `75`, `low` | What gets reported |
+| `confidence_threshold`, `min_severity` | `65`, `low` | What gets reported. The rest is listed in the comment as "less certain" |
 | `ignore_errors` | `[]` | Regexes for console or network messages to ignore |
 | `extra_instructions` | | Extra guidance for the AI |
 | `viewports` | `phone`, `desktop` | `{ width, height, touch }` |

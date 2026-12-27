@@ -33,6 +33,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #8886;padding:6
 </style></head><body><h1>${esc(title)}</h1>
 <p>Model: ${esc(r.model)}. Usage: ${esc(r.usage)}.</p>${r.notes.map((n) => `<p>⚠️ ${esc(n)}</p>`).join("")}
 <h2>Findings (${r.findings.length})</h2>${r.findings.map((f) => card(f)).join("") || "<p>No obvious mistakes found.</p>"}
+${r.hidden.length ? `<h2>Less certain (${r.hidden.length})</h2>${r.hidden.map((f) => card(f)).join("")}` : ""}
 <h2>What was played</h2><table><tr><th>Name</th><th>Result</th><th>Time</th><th>Notes</th></tr>
 ${r.scenes.map((s) => `<tr><td>${esc(s.name)}</td><td>${STATUS_LABEL[s.status]}</td><td>${s.seconds}s</td><td>${esc(s.note)}</td></tr>`).join("")}</table>
 ${r.dismissed.length ? `<details><summary><h2 style="display:inline">Dismissed on a second look (${r.dismissed.length})</h2></summary>${r.dismissed.map((d) => card(d.finding, `<p><b>Dismissed:</b> ${esc(d.reason)}</p>`)).join("")}</details>` : ""}

@@ -95,7 +95,7 @@ export const TOOLS: Anthropic.Tool[] = [
       type: "object",
       required: ["not_covered", "summary"],
       properties: {
-        not_covered: { type: "array", items: { type: "string" }, description: "Every part of the goal that was not played as described, a few words each. Empty if all of it was." },
+        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Only things the goal asks for. A part you tried and found broken counts as played. Empty if all of it was played." },
         summary: { type: "string", description: "One or two sentences: what was played and how it went." },
       },
     },
@@ -104,7 +104,7 @@ export const TOOLS: Anthropic.Tool[] = [
 
 const MAX_PROMPT_TOKENS = 90_000; // Haiku 5.5 costs five times as much above 100K.
 
-export function describe(p: Player, s: Snapshot): string {
+export function describe(p: Player, s: Snapshot, layout: string[] = []): string {
   const controls = s.controls.map((c) => {
     const bits = [`[${c.ref}] ${c.role} "${c.name}"`];
     if (c.value !== undefined) bits.push(`= "${c.value}"`);
@@ -120,6 +120,7 @@ export function describe(p: Player, s: Snapshot): string {
     `${p.name}'s ${p.viewportName} (${p.viewport.width}x${p.viewport.height}), at ${s.url || "/"}, scrolled ${s.scrollY} of ${s.scrollMax}px`,
     `Text on the page:\n${text || "(none)"}`,
     `Controls:\n${controls.join("\n") || "(none)"}`,
+    ...(layout.length ? [`Measured layout problems (worth reporting if you can see them and they aren't passing):\n${layout.map((l) => `- ${l}`).join("\n")}`] : []),
     ...(events.length ? [`Browser events since you last saw this player:\n${events.join("\n")}`] : []),
   ].join("\n\n");
 }
@@ -204,19 +205,22 @@ export async function playFlow(
     const fp = fingerprint(s);
     const same = last.get(p) === fp;
     last.set(p, fp);
+    // Kept in the trail too: one screenshot can't show that nothing happened.
+    if (note && same) p.did("(nothing on the page changed)");
+    const layout = await p.layoutProblems().catch(() => []);
     return [
-      { type: "text", text: [note, note && same ? "Nothing on this player's page changed." : "", describe(p, s)].filter(Boolean).join("\n\n") },
+      { type: "text", text: [note, note && same ? "Nothing on this player's page changed." : "", describe(p, s, layout)].filter(Boolean).join("\n\n") },
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: s.shot } },
     ];
   };
 
   const first: Content[] = [
-    { type: "text", text: `# Flow: ${flow.name}\n\n${flow.goal.trim()}\n\nPlayers: ${players.map((p) => `${p.name} (${p.viewportName})`).join(", ")}. You have ${flow.max_steps} turns.\n\n${change}\n\nEvery player's current screen:` },
+    { type: "text", text: `# Flow: ${flow.name}\n\n${flow.goal.trim()}\n\nPlayers: ${players.map((p) => `${p.name} (${p.viewportName})`).join(", ")}. You have ${flow.max_steps} turns.${flow.setup.length ? "\n\nThe game has already been set up for you as far as the screens below show. Go on from there." : ""}\n\n${change}\n\nEvery player's current screen:` },
   ];
   for (const p of players) first.push(...(await see(p)));
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: first }];
 
-  let nudged = false;
+  let idle = 0;
   let sentBack = false;
   for (let turn = 1; turn <= flow.max_steps; turn++) {
     const stop = ai.budget.exhausted();
@@ -228,12 +232,12 @@ export async function playFlow(
     if (msg.stop_reason === "max_tokens") return { completed: false, summary: "Stopped because one of the model's answers was too long." };
     const calls = msg.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (!calls.length) {
-      if (nudged) return { completed: false, summary: "Stopped because the model no longer took actions." };
-      nudged = true;
+      if (++idle > 2) return { completed: false, summary: "Stopped because the model no longer took actions." };
       messages.push({ role: "user", content: "Go on playing with the tools, or call `finish` if the flow is done." });
       continue;
     }
 
+    idle = 0;
     const results: Anthropic.ToolResultBlockParam[] = [];
     let done: FlowResult | null = null;
     for (const call of calls) {

@@ -23,7 +23,8 @@ export interface SceneResult {
 export interface RunResult {
   findings: Finding[];
   dismissed: Dismissed[];
-  hidden: number;
+  /** Below the confidence or severity limit: listed briefly, never sent to the fixer. */
+  hidden: Finding[];
   scenes: SceneResult[];
   /** Things the reader should know about the run itself. */
   notes: string[];
@@ -45,7 +46,7 @@ export interface RunOptions {
 export async function playtest(o: RunOptions): Promise<RunResult> {
   const { cfg } = o;
   const findings = new FindingLog();
-  const res: RunResult = { findings: [], dismissed: [], hidden: 0, scenes: [], notes: [], model: cfg.model, usage: "no AI used", shots: [] };
+  const res: RunResult = { findings: [], dismissed: [], hidden: [], scenes: [], notes: [], model: cfg.model, usage: "no AI used", shots: [] };
   const budget = new Budget(cfg.model, cfg.max_cost_usd, cfg.max_steps, cfg.max_minutes);
   const ai: Ai | null = o.create && { create: o.create, cfg, budget };
 
@@ -143,7 +144,9 @@ export async function playtest(o: RunOptions): Promise<RunResult> {
     }
   }
   const shown = kept.filter((f) => f.confidence >= cfg.confidence_threshold && severityRank(f.severity) >= severityRank(cfg.min_severity));
-  res.hidden = kept.length - shown.length;
+  res.hidden = kept.filter((f) => !shown.includes(f)).sort(bySeverity);
+  for (const f of res.hidden) log.info(`Less certain: [${f.severity}, ${f.confidence}%] ${f.title}`);
+  for (const d of res.dismissed) log.info(`Dismissed: ${d.finding.title}: ${d.reason}`);
   res.findings = shown.sort(bySeverity);
   if (budget.requests) res.usage = budget.describe();
   return res;

@@ -83,13 +83,18 @@ export function summaryBody({ result: r, headSha, reportUrl, runUrl }: CommentAr
     }
   }
 
+  if (r.hidden.length) {
+    lines.push(`<details><summary>Less certain (${r.hidden.length}), worth a glance</summary>`, "");
+    for (const f of r.hidden) lines.push(`- ${oneLine(f.title)} · ${where(f)} · ${SEVERITY_LABEL[f.severity]} · ${f.confidence}%`);
+    lines.push("", "</details>", "");
+  }
+
   const ok = r.scenes.filter((s) => ["passed", "played"].includes(s.status)).length;
   lines.push(`<details${unfinished ? " open" : ""}><summary>What was played (${ok} of ${r.scenes.length} fine)</summary>`, "", "| | Result | Notes |", "|---|---|---|");
   for (const s of r.scenes) lines.push(`| ${oneLine(s.name).replace(/\|/g, "\\|")} | ${STATUS_LABEL[s.status]} | ${oneLine(s.note).replace(/\|/g, "\\|").slice(0, 300)} |`);
   lines.push("", "</details>", "");
 
   const small: string[] = [];
-  if (r.hidden) small.push(`${r.hidden} lower-confidence or lower-severity finding${r.hidden === 1 ? " was" : "s were"} hidden.`);
   if (r.dismissed.length) small.push(`${r.dismissed.length} finding${r.dismissed.length === 1 ? " was" : "s were"} dismissed on a second look${reportUrl ? " (listed in the report)" : ""}.`);
   small.push(`Usage: ${r.usage}.`, `[Run log](${runUrl})`);
   lines.push(`<sub>${small.join(" ")}</sub>`, "", "---", FOOTER);

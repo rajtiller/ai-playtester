@@ -10,7 +10,7 @@ parallel_flows: 3           # flows played at the same time
 double_check: true          # a second look at each AI finding before it is reported
 
 # Reporting
-confidence_threshold: 75    # hide findings below this (0-100)
+confidence_threshold: 65    # findings below this are only listed as "less certain" (0-100)
 min_severity: low           # critical | high | medium | low
 extra_instructions: ""
 

@@ -67875,12 +67875,16 @@ ${f.steps.map((x, i) => `${i + 1}. ${oneLine2(x)}`).join("\n")}`] : []
       }
     }
   }
+  if (r.hidden.length) {
+    lines.push(`<details><summary>Less certain (${r.hidden.length}), worth a glance</summary>`, "");
+    for (const f of r.hidden) lines.push(`- ${oneLine2(f.title)} \xB7 ${where(f)} \xB7 ${SEVERITY_LABEL[f.severity]} \xB7 ${f.confidence}%`);
+    lines.push("", "</details>", "");
+  }
   const ok = r.scenes.filter((s) => ["passed", "played"].includes(s.status)).length;
   lines.push(`<details${unfinished ? " open" : ""}><summary>What was played (${ok} of ${r.scenes.length} fine)</summary>`, "", "| | Result | Notes |", "|---|---|---|");
   for (const s of r.scenes) lines.push(`| ${oneLine2(s.name).replace(/\|/g, "\\|")} | ${STATUS_LABEL[s.status]} | ${oneLine2(s.note).replace(/\|/g, "\\|").slice(0, 300)} |`);
   lines.push("", "</details>", "");
   const small = [];
-  if (r.hidden) small.push(`${r.hidden} lower-confidence or lower-severity finding${r.hidden === 1 ? " was" : "s were"} hidden.`);
   if (r.dismissed.length) small.push(`${r.dismissed.length} finding${r.dismissed.length === 1 ? " was" : "s were"} dismissed on a second look${reportUrl ? " (listed in the report)" : ""}.`);
   small.push(`Usage: ${r.usage}.`, `[Run log](${runUrl2})`);
   lines.push(`<sub>${small.join(" ")}</sub>`, "", "---", FOOTER);
@@ -68228,6 +68232,7 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #8886;padding:6
 </style></head><body><h1>${esc2(title)}</h1>
 <p>Model: ${esc2(r.model)}. Usage: ${esc2(r.usage)}.</p>${r.notes.map((n) => `<p>\u26A0\uFE0F ${esc2(n)}</p>`).join("")}
 <h2>Findings (${r.findings.length})</h2>${r.findings.map((f) => card(f)).join("") || "<p>No obvious mistakes found.</p>"}
+${r.hidden.length ? `<h2>Less certain (${r.hidden.length})</h2>${r.hidden.map((f) => card(f)).join("")}` : ""}
 <h2>What was played</h2><table><tr><th>Name</th><th>Result</th><th>Time</th><th>Notes</th></tr>
 ${r.scenes.map((s) => `<tr><td>${esc2(s.name)}</td><td>${STATUS_LABEL[s.status]}</td><td>${s.seconds}s</td><td>${esc2(s.note)}</td></tr>`).join("")}</table>
 ${r.dismissed.length ? `<details><summary><h2 style="display:inline">Dismissed on a second look (${r.dismissed.length})</h2></summary>${r.dismissed.map((d) => card(d.finding, `<p><b>Dismissed:</b> ${esc2(d.reason)}</p>`)).join("")}</details>` : ""}
@@ -68419,14 +68424,14 @@ var TOOLS = [
       type: "object",
       required: ["not_covered", "summary"],
       properties: {
-        not_covered: { type: "array", items: { type: "string" }, description: "Every part of the goal that was not played as described, a few words each. Empty if all of it was." },
+        not_covered: { type: "array", items: { type: "string" }, description: "Parts of this flow's goal that were not played, a few words each. Only things the goal asks for. A part you tried and found broken counts as played. Empty if all of it was played." },
         summary: { type: "string", description: "One or two sentences: what was played and how it went." }
       }
     }
   }
 ];
 var MAX_PROMPT_TOKENS = 9e4;
-function describe3(p, s) {
+function describe3(p, s, layout = []) {
   const controls = s.controls.map((c) => {
     const bits = [`[${c.ref}] ${c.role} "${c.name}"`];
     if (c.value !== void 0) bits.push(`= "${c.value}"`);
@@ -68445,6 +68450,8 @@ function describe3(p, s) {
 ${text || "(none)"}`,
     `Controls:
 ${controls.join("\n") || "(none)"}`,
+    ...layout.length ? [`Measured layout problems (worth reporting if you can see them and they aren't passing):
+${layout.map((l) => `- ${l}`).join("\n")}`] : [],
     ...events2.length ? [`Browser events since you last saw this player:
 ${events2.join("\n")}`] : []
   ].join("\n\n");
@@ -68511,8 +68518,10 @@ async function playFlow(ai, flow, players2, system, change, findings, crashed) {
     const fp = fingerprint(s);
     const same = last.get(p) === fp;
     last.set(p, fp);
+    if (note && same) p.did("(nothing on the page changed)");
+    const layout = await p.layoutProblems().catch(() => []);
     return [
-      { type: "text", text: [note, note && same ? "Nothing on this player's page changed." : "", describe3(p, s)].filter(Boolean).join("\n\n") },
+      { type: "text", text: [note, note && same ? "Nothing on this player's page changed." : "", describe3(p, s, layout)].filter(Boolean).join("\n\n") },
       { type: "image", source: { type: "base64", media_type: "image/jpeg", data: s.shot } }
     ];
   };
@@ -68521,7 +68530,7 @@ async function playFlow(ai, flow, players2, system, change, findings, crashed) {
 
 ${flow.goal.trim()}
 
-Players: ${players2.map((p) => `${p.name} (${p.viewportName})`).join(", ")}. You have ${flow.max_steps} turns.
+Players: ${players2.map((p) => `${p.name} (${p.viewportName})`).join(", ")}. You have ${flow.max_steps} turns.${flow.setup.length ? "\n\nThe game has already been set up for you as far as the screens below show. Go on from there." : ""}
 
 ${change}
 
@@ -68529,7 +68538,7 @@ Every player's current screen:` }
   ];
   for (const p of players2) first.push(...await see(p));
   const messages = [{ role: "user", content: first }];
-  let nudged = false;
+  let idle = 0;
   let sentBack = false;
   for (let turn = 1; turn <= flow.max_steps; turn++) {
     const stop2 = ai.budget.exhausted();
@@ -68540,11 +68549,11 @@ Every player's current screen:` }
     if (msg.stop_reason === "max_tokens") return { completed: false, summary: "Stopped because one of the model's answers was too long." };
     const calls = msg.content.filter((b) => b.type === "tool_use");
     if (!calls.length) {
-      if (nudged) return { completed: false, summary: "Stopped because the model no longer took actions." };
-      nudged = true;
+      if (++idle > 2) return { completed: false, summary: "Stopped because the model no longer took actions." };
       messages.push({ role: "user", content: "Go on playing with the tools, or call `finish` if the flow is done." });
       continue;
     }
+    idle = 0;
     const results = [];
     let done = null;
     for (const call of calls) {
@@ -69256,7 +69265,7 @@ function evalIn(p, code, vars) {
 async function playtest(o) {
   const { cfg } = o;
   const findings = new FindingLog();
-  const res = { findings: [], dismissed: [], hidden: 0, scenes: [], notes: [], model: cfg.model, usage: "no AI used", shots: [] };
+  const res = { findings: [], dismissed: [], hidden: [], scenes: [], notes: [], model: cfg.model, usage: "no AI used", shots: [] };
   const budget = new Budget(cfg.model, cfg.max_cost_usd, cfg.max_steps, cfg.max_minutes);
   const ai = o.create && { create: o.create, cfg, budget };
   let game;
@@ -69376,7 +69385,9 @@ ${cfg.about.trim()}`, findings.all);
     }
   }
   const shown = kept.filter((f) => f.confidence >= cfg.confidence_threshold && severityRank(f.severity) >= severityRank(cfg.min_severity));
-  res.hidden = kept.length - shown.length;
+  res.hidden = kept.filter((f) => !shown.includes(f)).sort(bySeverity);
+  for (const f of res.hidden) log.info(`Less certain: [${f.severity}, ${f.confidence}%] ${f.title}`);
+  for (const d of res.dismissed) log.info(`Dismissed: ${d.finding.title}: ${d.reason}`);
   res.findings = shown.sort(bySeverity);
   if (budget.requests) res.usage = budget.describe();
   return res;

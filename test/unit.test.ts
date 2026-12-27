@@ -19,7 +19,7 @@ const nf = (o: Partial<NewFinding> = {}): NewFinding => ({
   steps: ["Draw", "Tap Undo"], scene: "Practice", player: "Ann", viewport: "phone", trail: [], ...o,
 });
 const result = (findings: Finding[], o: Partial<RunResult> = {}): RunResult => ({
-  findings, dismissed: [], hidden: 0, notes: [], model: "claude-haiku-5-5", usage: "u", shots: [],
+  findings, dismissed: [], hidden: [], notes: [], model: "claude-haiku-5-5", usage: "u", shots: [],
   scenes: [{ kind: "flow", name: "Practice", status: "played", note: "ok", seconds: 3 }], ...o,
 });
 
@@ -129,6 +129,12 @@ describe("output", () => {
     const r = result([], { scenes: [{ kind: "flow", name: "A", status: "incomplete", note: "cap", seconds: 1 }] });
     expect(summaryBody({ result: r, ...args })).toContain("some flows weren't finished");
     expect(summaryBody({ result: result([]), ...args })).toContain("**No obvious mistakes found.**");
+  });
+  it("lists less certain findings without counting them as findings", () => {
+    const b = summaryBody({ result: result([], { hidden: [{ ...f, title: "Maybe odd" }] }), ...args });
+    expect(b).toContain("**No obvious mistakes found.**");
+    expect(b).toContain("Less certain (1)");
+    expect(b).toContain("- Maybe odd");
   });
   it("keeps server output inside its code block", () => {
     const b = summaryBody({ result: result([{ ...f, actual: "It died.\n\nLast output:\n```\nboom" }]), ...args });
