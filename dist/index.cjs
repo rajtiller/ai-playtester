@@ -67825,7 +67825,7 @@ var STATUS_LABEL = {
   passed: "\u2705 Passed",
   played: "\u2705 Played",
   problem: "\u274C Problem found",
-  incomplete: "\u26A0\uFE0F Not finished"
+  incomplete: "\u26A0\uFE0F Partly played"
 };
 var FOOTER = "<sub>Automated playtest by ai-playtester. It only leaves comments: it never approves, blocks or merges. Findings can be wrong; use your judgment.</sub>";
 function sanitize(s) {
@@ -68355,7 +68355,7 @@ var Report = external_exports.object({
   severity: external_exports.enum(SEVERITIES),
   confidence: external_exports.number().min(0).max(100)
 });
-var Finish = external_exports.object({ completed: external_exports.boolean(), summary: external_exports.string().min(1) });
+var Finish = external_exports.object({ not_covered: external_exports.array(external_exports.string()), summary: external_exports.string().min(1) });
 var player = { type: "string", description: "The player's name." };
 var TOOLS = [
   {
@@ -68417,10 +68417,10 @@ var TOOLS = [
     description: "End this flow.",
     input_schema: {
       type: "object",
-      required: ["completed", "summary"],
+      required: ["not_covered", "summary"],
       properties: {
-        completed: { type: "boolean", description: "True only if every part of the goal was played." },
-        summary: { type: "string", description: "One or two sentences: what was played, and anything that was not." }
+        not_covered: { type: "array", items: { type: "string" }, description: "Every part of the goal that was not played as described, a few words each. Empty if all of it was." },
+        summary: { type: "string", description: "One or two sentences: what was played and how it went." }
       }
     }
   }
@@ -68530,6 +68530,7 @@ Every player's current screen:` }
   for (const p of players2) first.push(...await see(p));
   const messages = [{ role: "user", content: first }];
   let nudged = false;
+  let sentBack = false;
   for (let turn = 1; turn <= flow.max_steps; turn++) {
     const stop2 = ai.budget.exhausted();
     if (stop2) return { completed: false, summary: `Stopped after ${turn - 1} turns because ${stop2}.` };
@@ -68596,10 +68597,17 @@ Every player's current screen:` }
             content = [{ type: "text", text: added ? "Recorded. Carry on with the flow." : "Already recorded. Carry on with the flow." }];
             break;
           }
-          case "finish":
-            done = Finish.parse(call.input);
+          case "finish": {
+            const { not_covered: missed, summary } = Finish.parse(call.input);
+            if (missed.length && !sentBack && flow.max_steps - turn >= 5) {
+              sentBack = true;
+              content = [{ type: "text", text: `Not finished yet: you have ${flow.max_steps - turn} turns left. Play these parts now, starting a new game if you need to, then call \`finish\` again: ${missed.join("; ")}` }];
+              break;
+            }
+            done = { completed: !missed.length, summary: missed.length ? `Not covered: ${missed.join("; ")}. ${summary}` : summary };
             content = [{ type: "text", text: "Done." }];
             break;
+          }
           default:
             throw new Error(`Unknown tool ${call.name}.`);
         }

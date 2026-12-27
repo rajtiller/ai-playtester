@@ -122,7 +122,7 @@ On a public repo, the report can be opened by anyone signed in to GitHub.
 | **The game doesn't start** though it works for you | Make the server listen on all interfaces, and check `port` |
 | **Playtest did not finish** | Open the run log linked in the comment |
 | The same false alarm every time | Say in `about` that it's intended, or raise `confidence_threshold` |
-| Flows marked "Not finished" | Raise that flow's `max_steps`, or `max_cost_usd` |
+| Flows marked "Partly played" | Raise that flow's `max_steps`, or `max_cost_usd` |
 
 ## Try it locally
 

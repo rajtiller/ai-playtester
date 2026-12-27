@@ -25,7 +25,7 @@ function script(turns: Call[][], over: (n: number) => Partial<Anthropic.Message>
   const create: Create = async (p) => {
     requests.push(structuredClone(p));
     const n = requests.length;
-    const calls: Call[] = turns[n - 1] ?? [["finish", { completed: true, summary: "Played." }]];
+    const calls: Call[] = turns[n - 1] ?? [["finish", { not_covered: [], summary: "Played." }]];
     const content = p.tools
       ? calls.map(([name, input], i) => ({ type: "tool_use", id: `t${n}_${i}`, name, input }))
       : [{ type: "text", text: '{"verdicts":[]}' }];
@@ -95,6 +95,14 @@ describe("AI play", () => {
     for (const s of ["no control [99]", "no player", "Invalid input", "outside the screen"]) expect(t).toContain(s);
     expect(texts(requests[2]!)).toContain("Nothing on this player's page changed");
     expect(r.scenes[0]!.status).toBe("played");
+  });
+
+  it("sends the player back once for skipped parts, then reports what is still missing", async () => {
+    const quit: Call[] = [["finish", { not_covered: ["the second round"], summary: "One round." }]];
+    const { create, requests } = script([quit, quit]);
+    const r = await run(flow(), create);
+    expect(texts(requests[1]!)).toContain("Play these parts now");
+    expect(r.scenes[0]).toMatchObject({ status: "incomplete", note: "Not covered: the second round. One round." });
   });
 
   it("stops at the step and cost limits and says so", async () => {

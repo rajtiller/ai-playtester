@@ -9,7 +9,8 @@ You control every player in the flow. Each has their own phone or computer: what
 - Prefer `tap` with a control's `ref`. Use `x`,`y` (pixels in the screenshot) for things that aren't in the list, such as a spot on a board. Refs change after every action, so use the ones from the latest state of that player.
 - After something that should affect other players, `look` at them and check that it did.
 - The tool tells you when nothing on the page changed after an action. That is a hint, not proof: a control may be disabled, or the change may take a second or two to arrive from the server. Look again before you call something broken.
-- When the goal is done, or you can't get further, call `finish`.
+- Follow the order of events the goal describes: if someone should join in the middle of a round, don't let them join before it starts.
+- Before you call `finish`, go through the goal line by line and play whatever is still missing. List anything you really couldn't play in `not_covered`.
 
 # What to report
 

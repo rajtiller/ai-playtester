@@ -16,7 +16,7 @@ export const STATUS_LABEL: Record<SceneResult["status"], string> = {
   passed: "✅ Passed",
   played: "✅ Played",
   problem: "❌ Problem found",
-  incomplete: "⚠️ Not finished",
+  incomplete: "⚠️ Partly played",
 };
 
 const FOOTER =

@@ -29,7 +29,7 @@ const Report = z.object({
   severity: z.enum(SEVERITIES),
   confidence: z.number().min(0).max(100),
 });
-const Finish = z.object({ completed: z.boolean(), summary: z.string().min(1) });
+const Finish = z.object({ not_covered: z.array(z.string()), summary: z.string().min(1) });
 
 const player = { type: "string", description: "The player's name." };
 export const TOOLS: Anthropic.Tool[] = [
@@ -93,10 +93,10 @@ export const TOOLS: Anthropic.Tool[] = [
     description: "End this flow.",
     input_schema: {
       type: "object",
-      required: ["completed", "summary"],
+      required: ["not_covered", "summary"],
       properties: {
-        completed: { type: "boolean", description: "True only if every part of the goal was played." },
-        summary: { type: "string", description: "One or two sentences: what was played, and anything that was not." },
+        not_covered: { type: "array", items: { type: "string" }, description: "Every part of the goal that was not played as described, a few words each. Empty if all of it was." },
+        summary: { type: "string", description: "One or two sentences: what was played and how it went." },
       },
     },
   },
@@ -217,6 +217,7 @@ export async function playFlow(
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: first }];
 
   let nudged = false;
+  let sentBack = false;
   for (let turn = 1; turn <= flow.max_steps; turn++) {
     const stop = ai.budget.exhausted();
     if (stop) return { completed: false, summary: `Stopped after ${turn - 1} turns because ${stop}.` };
@@ -276,10 +277,18 @@ export async function playFlow(
             content = [{ type: "text", text: added ? "Recorded. Carry on with the flow." : "Already recorded. Carry on with the flow." }];
             break;
           }
-          case "finish":
-            done = Finish.parse(call.input);
+          case "finish": {
+            const { not_covered: missed, summary } = Finish.parse(call.input);
+            if (missed.length && !sentBack && flow.max_steps - turn >= 5) {
+              // Skipped parts are often just forgotten, so ask for them once.
+              sentBack = true;
+              content = [{ type: "text", text: `Not finished yet: you have ${flow.max_steps - turn} turns left. Play these parts now, starting a new game if you need to, then call \`finish\` again: ${missed.join("; ")}` }];
+              break;
+            }
+            done = { completed: !missed.length, summary: missed.length ? `Not covered: ${missed.join("; ")}. ${summary}` : summary };
             content = [{ type: "text", text: "Done." }];
             break;
+          }
           default:
             throw new Error(`Unknown tool ${call.name}.`);
         }
