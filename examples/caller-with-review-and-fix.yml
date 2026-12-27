@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: rajtiller/ai-playtester/.github/workflows/playtest.yml@v1
+    uses: rajtiller/ai-playtester/.github/workflows/playtest.yml@main
     with:
       fix-min-severity: high
     secrets:

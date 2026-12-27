@@ -83,8 +83,8 @@ jobs:
           persist-credentials: false
       - name: Playtest
         id: playtest
-        # Keep this tag in step with the tag callers use for this workflow.
-        uses: rajtiller/ai-playtester@v1
+        # Keep this ref in step with the one callers use for this workflow.
+        uses: rajtiller/ai-playtester@main
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           token: ${{ github.token }}

@@ -138,8 +138,4 @@ npm run local -- --game ../my-game              # uses ANTHROPIC_API_KEY
 
 ## Development
 
-`npm run check` typechecks, tests and builds. `dist/` is committed because Actions runs it, and CI fails if it's out of date. Callers use the `v1` tag, so a change goes live when that tag moves:
-
-```sh
-git tag -f v1 && git push -f origin v1
-```
+`npm run check` typechecks, tests and builds. `dist/` is committed because Actions runs it, and CI fails if it's out of date. Callers use `@main`, so a change goes live for every game as soon as it lands on `main`; use a PR so CI runs first.
